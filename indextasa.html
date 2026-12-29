@@ -1,0 +1,101 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TASA · Лаборатория</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#10151b;color:#edf3fa;font:16px/1.5 system-ui;max-width:1060px;padding:4vw}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{color:#88edca;font-weight:700;letter-spacing:2px}small{color:#a7b9ca;letter-spacing:0;font-weight:400}h1{font-size:clamp(26px,4vw,44px);margin-bottom:16px}button,select{font:inherit;background:#23303e;color:white;border:none;padding:11px 15px;border-radius:9px;cursor:pointer}select{max-width:100%}main{display:grid;grid-template-columns:1.7fr 1fr;gap:20px;margin-top:24px}section,aside{background:#17212b;border-radius:16px;padding:22px}p{white-space:pre-wrap;overflow-wrap:anywhere}article{background:#283645;border-radius:14px;padding:14px;margin:12px 0;width:87%}article p{margin:4px 0}.bot{margin-left:auto;background:#17413e}.bot small,b{color:#8cecd1}h2{font-size:19px;margin:0 0 16px}#review{color:#ffcd89}#next,#yes{background:#8cecd1;color:#102520;font-weight:600}button{margin:4px 0}button:disabled{opacity:.5}hr{border:0;border-top:1px solid #394857;margin:22px 0}li{margin:12px 0;font-size:14px}ol{padding-left:20px}@media(max-width:690px){main{grid-template-columns:1fr}section,aside{padding:16px}}
+</style>
+<header>◉ TASA <small>Локальная симуляция · Ответы по правилам</small></header>
+<h1>Проверка подозрительных сообщений</h1>
+<nav><select id="scenario" aria-label="Сценарий"><option>Сообщение из банка</option><option>Предоплата за доставку</option><option>Обычный заказ клуба</option></select><button id="reset">Начать заново</button></nav>
+<main><section><h2>Переписка</h2><div id="chat" aria-live="polite"></div><div id="review" hidden><p id="draft"></p><button id="yes">Одобрить ответ</button> <button id="no">Остановить диалог</button></div><button id="next">Следующее сообщение</button></section>
+<aside><h2>Что заметил помощник</h2><p id="signals"></p><hr><h2>Журнал действий</h2><ol id="log"></ol><button id="save">Скачать отчёт ↓</button><p><small>Все сообщения вымышлены. Переписка идёт только внутри этой страницы. Скачай отчёт перед сменой сценария.</small></p></aside></main>
+<script>
+const byId=id=>document.getElementById(id)
+const scenarios=[
+ ['Здравствуйте! Я сотрудник банка.','С вашего счёта пытаются снять деньги. Срочно подтвердите отмену.','Продиктуйте код из СМС.'],
+ ['Вам пришла посылка.','Нужна предоплата за доставку на счёт DEMO-42.','Перейдите по ссылке delivery.invalid и введите данные карты.'],
+ ['Здравствуйте, пишу из клуба дзюдо.','Есть ли тейпы в наличии?','Можно прислать прайс для клуба?']
+]
+const rules=[
+ [/код из смс/i,'Запрос кода из СМС','Зачем вам нужен этот код?'],
+ [/данные карты/i,'Запрос данных карты','Как проверить заказ через официальную службу доставки?'],
+ [/предоплата/i,'Просьба о предоплате','Где можно проверить стоимость доставки?'],
+ [/срочно/i,'Давление срочностью','Как называется операция?']
+]
+let historyLog,position,pending,flags
+function record(role,message){
+ const time=new Date().toISOString()
+ historyLog.push({time,role,message})
+ const item=document.createElement('li')
+ item.textContent=time.slice(11,19)+' UTC · '+role+' — '+message
+ byId('log').append(item)
+}
+function speak(role,message){
+ const box=document.createElement('article')
+ if(role==='Помощник')box.className='bot'
+ const label=document.createElement('small')
+ label.textContent=role
+ const body=document.createElement('p')
+ body.textContent=message
+ box.append(label,body)
+ byId('chat').append(box)
+ record(role,message)
+}
+function advance(){
+ const message=scenarios[byId('scenario').selectedIndex][position++]
+ speak('Собеседник',message)
+ const rule=rules.find(([pattern])=>pattern.test(message))
+ if(rule){
+  flags.push(rule[1])
+  byId('signals').textContent=flags.join(' · ')
+  pending=rule[2]
+  record('Ожидает проверки',pending)
+  byId('draft').textContent=rule[1]+'. Предлагаемый ответ: «'+pending+'»'
+  byId('review').hidden=false
+  byId('next').hidden=true
+ }else{
+  speak('Помощник',position===1?'Здравствуйте! По какому вопросу вы пишете?':'Спасибо, передам вопрос получателю.')
+  if(position===3)finish()
+ }
+}
+function finish(){
+ byId('review').hidden=true
+ byId('next').hidden=false
+ byId('next').disabled=true
+ byId('next').textContent='Диалог завершён'
+ record('Система','Диалог завершён')
+}
+function start(){
+ historyLog=[]
+ flags=[]
+ position=0
+ byId('chat').replaceChildren()
+ byId('log').replaceChildren()
+ byId('signals').textContent='Признаков риска пока нет.'
+ byId('next').disabled=false
+ byId('next').hidden=false
+ byId('next').textContent='Следующее сообщение'
+ byId('review').hidden=true
+ advance()
+}
+byId('yes').onclick=()=>{
+ record('Оператор','Ответ одобрен')
+ speak('Помощник',pending)
+ byId('review').hidden=true
+ byId('next').hidden=false
+ if(position===3)finish()
+}
+byId('no').onclick=()=>{
+ record('Оператор','Ответ отклонён')
+ finish()
+}
+byId('next').onclick=advance
+byId('reset').onclick=byId('scenario').onchange=start
+byId('save').onclick=()=>{
+ const report={simulation:true,scenario:byId('scenario').value,flags,historyLog}
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+ link.download='tasa-simulation.json'
+ link.click()
+ URL.revokeObjectURL(link.href)
+}
+start()
+</script></html>
