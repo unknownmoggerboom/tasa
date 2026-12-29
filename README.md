@@ -1,4 +1,3 @@
-[RESEARCH.md](https://github.com/user-attachments/files/36958712/RESEARCH.md)
 # tasa
 Прототип ИИ-приманки и исследование мошеннических переписок в Казахстане.
 # TASA • Казахстан
